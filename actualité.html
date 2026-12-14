@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Actualité | Association des Jeunes pour l’Assainissement et la Protection de l’Environnement</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Public+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- En-tête : le logo et le nom ramènent à l'accueil -->
+<header>
+  <div class="bar">
+    <a href="index.html"><img src="logo.jpg" alt="Retour à l’accueil"></a>
+    <strong>Association des Jeunes pour l’Assainissement et la Protection de l’Environnement</strong>
+  </div>
+  <nav aria-label="Navigation principale">
+    <a href="index.html#apropos">Qui sommes-nous</a>
+    <a href="index.html#actions">Nos actions</a>
+    <a href="index.html#actualites">Actualités</a>
+    <a href="index.html#rejoindre">Nous rejoindre</a>
+    <a href="index.html#contact">Contact</a>
+  </nav>
+</header>
+
+<main>
+  <div class="wrap detail">
+    <a class="retour" href="index.html#actualites">← Retour aux actualités</a>
+    <!-- Cette zone est remplie par le script selon le numéro dans l'adresse (?id=...) -->
+    <article id="contenu"><p>Chargement…</p></article>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">© 2026 Association des Jeunes pour l’Assainissement et la Protection de l’Environnement</div>
+</footer>
+
+<script>
+/* Même lien CSV que dans index.html */
+const LIEN_ACTUS = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQJ7p_H9_RYkNkDzpfMVfbpiNs13FoKtqm5xeOCeRzHYjRKZmZZGB7tSIY1yz9usKENdA_4GfniL6bS/pub?gid=0&single=true&output=csv";
+
+/* Transforme un fichier CSV en tableau de lignes (gère les guillemets et les sauts de ligne dans les cellules) */
+function lireCSV(texte) {
+  const lignes = [];
+  let ligne = [], champ = "", entreGuillemets = false;
+  for (let i = 0; i < texte.length; i++) {
+    const c = texte[i];
+    if (entreGuillemets) {
+      if (c === '"') {
+        if (texte[i + 1] === '"') { champ += '"'; i++; }
+        else entreGuillemets = false;
+      } else champ += c;
+    } else if (c === '"') entreGuillemets = true;
+    else if (c === ",") { ligne.push(champ); champ = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && texte[i + 1] === "\n") i++;
+      ligne.push(champ); champ = "";
+      lignes.push(ligne); ligne = [];
+    } else champ += c;
+  }
+  if (champ !== "" || ligne.length) { ligne.push(champ); lignes.push(ligne); }
+  return lignes;
+}
+
+async function afficherActu() {
+  const zone = document.getElementById("contenu");
+  try {
+    // Récupère le numéro dans l'adresse : actualite.html?id=3
+    const id = parseInt(new URLSearchParams(location.search).get("id"), 10);
+    const reponse = await fetch(LIEN_ACTUS);
+    if (!reponse.ok) throw new Error("Tableau introuvable");
+
+    const lignes = lireCSV(await reponse.text()).slice(1);
+    const ligne = lignes[id];
+    if (!ligne || !ligne[1] || !ligne[1].trim()) { zone.textContent = "Cette actualité est introuvable."; return; }
+
+    const [date, titre, resume, image, article] = ligne;
+    document.title = titre + " | Association";   // titre de l'onglet
+    zone.innerHTML = "";
+
+    const d = document.createElement("time"); d.textContent = date || "";
+    const h = document.createElement("h1");   h.textContent = titre;
+    zone.append(d, h);
+
+    // Photo : seulement si c'est un lien https://
+    if (image && image.trim().startsWith("https://")) {
+      const img = document.createElement("img");
+      img.className = "photo-actu"; img.src = image.trim(); img.alt = titre;
+      zone.append(img);
+    }
+
+    // Texte complet (sinon le résumé). Chaque saut de ligne = un nouveau paragraphe.
+    const contenu = (article && article.trim()) ? article : (resume || "");
+    contenu.split(/\n+/).filter(t => t.trim()).forEach(t => {
+      const p = document.createElement("p"); p.textContent = t;   // textContent = sécurisé
+      zone.append(p);
+    });
+  } catch (e) {
+    console.error("Erreur actualité :", e);
+    zone.textContent = "Cette actualité est momentanément indisponible.";
+  }
+}
+afficherActu();
+</script>
+
+</body>
+</html>
