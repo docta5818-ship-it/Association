@@ -98,9 +98,10 @@
   </section>
 
   <!-- ============ ACTUALITÉS (alimentées par les membres via un Google Sheet) ============
-       Les membres n'ont pas besoin de toucher au code : ils ajoutent une ligne dans le
-       tableau Google Sheet (colonnes : date | titre | resume | image) et l'actualité
-       apparaît ici toute seule. Le script qui fait ça est tout en bas de la page. -->
+       Les membres ajoutent une ligne dans le tableau Google Sheet
+       (colonnes : date | titre | resume | image | texte) et l'actualité apparaît ici.
+       Un clic sur une carte ouvre la page actualite.html avec l'article complet.
+       Le script qui fait ça est tout en bas de cette page. -->
   <section id="actualites">
     <div class="wrap">
       <h2>Actualités</h2>
@@ -216,15 +217,14 @@
 </footer>
 
 <!-- ============ SCRIPT DES ACTUALITÉS ============
-     Ce script lit le Google Sheet de l'association et affiche une carte par ligne.
-     Pour le brancher : dans Google Sheets > Fichier > Partager > Publier sur le Web >
-     choisir la feuille > format CSV > Publier, puis coller le lien ci-dessous. -->
+     Ce script lit le Google Sheet de l'association et affiche une carte cliquable par ligne.
+     Le même lien doit aussi être collé dans actualite.html. -->
 <script>
-/* Lien CSV du Google Sheet (à remplacer) */
+/* Lien CSV du Google Sheet publié */
 const LIEN_ACTUS = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQJ7p_H9_RYkNkDzpfMVfbpiNs13FoKtqm5xeOCeRzHYjRKZmZZGB7tSIY1yz9usKENdA_4GfniL6bS/pub?gid=0&single=true&output=csv";
 
 /* Transforme un fichier CSV en tableau de lignes.
-   Gère les textes entre guillemets qui contiennent des virgules. */
+   Gère les textes entre guillemets qui contiennent des virgules ou des sauts de ligne. */
 function lireCSV(texte) {
   const lignes = [];
   let ligne = [], champ = "", entreGuillemets = false;
@@ -247,24 +247,31 @@ function lireCSV(texte) {
   return lignes;
 }
 
-/* Télécharge le tableau et crée une carte par actualité */
+/* Télécharge le tableau et crée une carte cliquable par actualité */
 async function chargerActus() {
   const zone = document.getElementById("liste-actus");
   try {
     const reponse = await fetch(LIEN_ACTUS);
     if (!reponse.ok) throw new Error("Tableau introuvable");
 
-    // slice(1) ignore la ligne des titres de colonnes ; on garde les lignes qui ont un titre
     const actus = lireCSV(await reponse.text())
-      .slice(1)
-      .filter(l => l[1] && l[1].trim())
-      .reverse()      // les plus récentes (en bas du tableau) s'affichent en premier
-      .slice(0, 6);   // maximum 6 actualités affichées
+      .slice(1)                                    // ignore la ligne des titres de colonnes
+      .map((ligne, numero) => ({ ligne, numero })) // garde le numéro de ligne pour l'adresse de la page de détail
+      .filter(a => a.ligne[1] && a.ligne[1].trim())
+      .reverse()                                   // les plus récentes (en bas du tableau) en premier
+      .slice(0, 6);                                // maximum 6 actualités affichées
 
     if (!actus.length) { zone.textContent = "Les actualités arriveront bientôt."; return; }
     zone.innerHTML = "";
 
-    actus.forEach(([date, titre, resume, image]) => {
+    actus.forEach(({ ligne, numero }) => {
+      const [date, titre, resume, image] = ligne;
+
+      // Lien qui ouvre actualite.html?id=NUMÉRO (la page de détail)
+      const lien = document.createElement("a");
+      lien.className = "lien-actu";
+      lien.href = "actualite.html?id=" + numero;
+
       const carte = document.createElement("article");
 
       // Photo si le lien commence par https://, sinon bloc coloré par défaut
@@ -285,13 +292,16 @@ async function chargerActus() {
       const d = document.createElement("time"); d.textContent = date || "";
       const h = document.createElement("h3");   h.textContent = titre;
       const p = document.createElement("p");    p.textContent = resume || "";
-      texte.append(d, h, p);
+      const lire = document.createElement("span"); lire.className = "lire"; lire.textContent = "Lire la suite →";
+      texte.append(d, h, p, lire);
 
       carte.append(visuel, texte);
-      zone.append(carte);
+      lien.append(carte);
+      zone.append(lien);
     });
   } catch (e) {
-    zone.textContent = "Les actualités sont momentanément indisponibles.";
+    console.error("Erreur actualités :", e);
+    zone.textContent = "Les actualités sont momentanément indisponibles. (" + e.message + ")";
   }
 }
 chargerActus();
